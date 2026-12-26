@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Daybook task manager</title>
+<meta name="claude:search" content="Daybook is a personal task manager and to-do app, similar in scope to Todoist and TickTick. A person adds tasks in plain language and organises them in lists, boards, a calendar, a timeline and a priority matrix, with habits, a Pomodoro focus timer, countdowns, filters and statistics. White pages beside a deep plum sidebar.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="css/app.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..800&display=swap" media="print" onload="this.media='all'">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["notifications","menu-bar","shortcuts"]}</script>
+</head>
+<body>
+<div class="app" id="app">
+  <nav class="rail" id="rail" aria-label="Lists and views"></nav>
+  <div class="scrim" data-act="nav"></div>
+  <main>
+    <header class="bar" id="bar"><h1>Daybook</h1></header>
+    <div id="notes"></div>
+    <div id="view"><div class="sk" role="status" aria-label="Opening your tasks"><i></i><i></i><i></i><i></i><i></i></div></div>
+    <button class="fab" data-act="quick" aria-label="Add task" title="Add task (Q)"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <div class="bulk" id="bulk" hidden></div>
+    <nav class="tabs" id="tabs" aria-label="Main views"></nav>
+  </main>
+  <aside class="det" id="det" aria-label="Task details" hidden></aside>
+</div>
+<dialog id="qa" aria-label="Add task"></dialog>
+<dialog id="dlg"></dialog>
+<div class="toasts" id="toasts" role="status"></div>
+<script src="js/core.js"></script>
+<script src="js/store.js"></script>
+<script src="js/model.js"></script>
+<script src="js/views.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/motion.js"></script>
+<script src="js/focus.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

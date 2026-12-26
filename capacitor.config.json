@@ -1,0 +1,9 @@
+{
+  "appId": "com.ruchir.daybook",
+  "appName": "Daybook",
+  "webDir": "www",
+  "plugins": {
+    "LiveUpdate": { "readyTimeout": 15000, "autoDeleteBundles": true },
+    "LocalNotifications": { "smallIcon": "ic_stat_daybook", "iconColor": "#35203F" }
+  }
+}

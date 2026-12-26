@@ -1,0 +1,11 @@
+{
+  "firebase": {
+    "apiKey": "AIzaSyCdw7vbssQBRLvjjPp7L0fHXntSyNXoBQY",
+    "authDomain": "daybook-007.firebaseapp.com",
+    "projectId": "daybook-007",
+    "storageBucket": "daybook-007.firebasestorage.app",
+    "messagingSenderId": "717979490780",
+    "appId": "1:717979490780:web:1b43a59e346a676f351719"
+  },
+  "updates": "https://ruchirshah1401.github.io/Daybook/update.json"
+}
