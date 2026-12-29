@@ -28,7 +28,7 @@ const Editor = (() => {
     function draw(refocus) {
       tidy(); const solo = B.length === 1;
       host.innerHTML = B.map((b, i) => b.k === 'text' ? `<div class="et" data-i="${i}"><textarea rows="1" aria-label="Description"${solo ? ` placeholder="${esc(o.ph || 'Description')}"` : ''}></textarea></div>`
-        : `<div class="ei ${b.d ? 'dd' : ''}" data-i="${i}" style="--lv:${b.lv || 0}">${b.k === 'check' ? `<input type="checkbox" aria-label="Done"${b.d ? ' checked' : ''}>` : b.k === 'sub' ? '<i class="ci"></i>' : `<span class="mk">${b.k === 'ul' ? '•' : number(B, i) + '.'}</span>`}<textarea rows="1" enterkeyhint="enter" aria-label="${b.k === 'sub' ? 'Subtask' : 'List item'}" placeholder="${b.k === 'sub' ? 'Subtask' : 'List item'}"></textarea>${o.onFu ? `<button type="button" class="ib fub ${b.fu ? 'on' : ''}" data-e="fu" aria-label="${b.fu ? esc('Follow-up: ' + Model.fuText(b.fu)) : 'Follow up on this subtask'}" title="Follow-up">${ic('fu')}${b.fu ? `<small>${b.fu.n}${b.fu.u}</small>` : ''}</button>` : ''}${o.onSub && b.k !== 'sub' ? `<button type="button" class="ib" data-e="sub" aria-label="Make this a subtask" title="Make this a subtask">${ic('sub')}</button>` : ''}<button type="button" class="ib" data-e="del" aria-label="Remove" title="Remove">${ic('x')}</button></div>`).join('');
+        : `<div class="ei ${b.d ? 'dd' : ''}" data-i="${i}" style="--lv:${b.lv || 0}">${b.k === 'check' ? `<input type="checkbox" aria-label="Done"${b.d ? ' checked' : ''}>` : b.k === 'sub' ? '<i class="ci"></i>' : `<span class="mk">${b.k === 'ul' ? '•' : number(B, i) + '.'}</span>`}<textarea rows="1" enterkeyhint="enter" aria-label="${b.k === 'sub' ? 'Subtask' : 'List item'}" placeholder="${b.k === 'sub' ? 'Subtask' : 'List item'}"></textarea>${o.onFu ? `<button type="button" class="ib fub ${b.fu ? 'on' : ''}" data-e="fu" aria-label="${b.fu ? esc('Follow-up: ' + Model.fuText(b.fu)) : 'Follow up on this subtask'}" title="Follow-up">${ic('fu')}${b.fu ? `<small>${b.fu.n}${b.fu.u}</small>` : ''}</button>` : ''}${o.onSub && b.k !== 'sub' ? `<button type="button" class="ib" data-e="sub" aria-label="Make this a subtask" title="Make this a subtask">${ic('sub')}</button>` : ''}<button type="button" class="ib" data-e="del" aria-label="Remove" title="Remove">${ic('x')}</button>${o.onMv && B.length > 1 ? `<button type="button" class="grip" data-e="mv" aria-label="Move this subtask" title="Drag to move, or tap for choices">${ic('grip')}</button>` : ''}</div>`).join('');
       B.forEach((b, i) => { const a = area(i); a.value = b.t; grow(a); }); if (refocus) focus(cur, pos);
     }
     const at = e => { const r = e.target.closest('[data-i]'); return r ? +r.dataset.i : -1; };
@@ -62,8 +62,23 @@ const Editor = (() => {
     host.onfocusin = null; host.addEventListener('focusin', e => { const i = at(e); if (i >= 0) cur = i; });
     host.onchange = e => { if (e.target.type !== 'checkbox') return; const i = at(e); B[i].d = e.target.checked; e.target.closest('.ei').classList.toggle('dd', B[i].d); changed(true); };
     host.onclick = e => {
-      const x = e.target.closest('[data-e]'); if (x) { const i = at(e), b = B[i]; if (x.dataset.e === 'fu') return o.onFu(x, b.fu, v => { b.fu = v; draw(); changed(); }); B.splice(i, 1); draw(); if (x.dataset.e === 'sub') o.onSub(b.t, b.d); else changed(true); return; }
+      const x = e.target.closest('[data-e]'); if (x) { const i = at(e), b = B[i]; if (x.dataset.e === 'fu') return o.onFu(x, b.fu, v => { b.fu = v; draw(); changed(); }); if (x.dataset.e === 'mv') { if (Date.now() - slid > 250) o.onMv(x, i, B.length, (n, after) => move(i, n, after)); return; } B.splice(i, 1); draw(); if (x.dataset.e === 'sub') o.onSub(b.t, b.d); else changed(true); return; }
       if (e.target === host && !o.only) { if (B[B.length - 1].k !== 'text') { B.push({ k: 'text', t: '' }); cur = B.length - 1; pos = 0; draw(true); } else focus(B.length - 1); }
+    };
+    /* reordering: row i goes next to row n; dragged from its grip, or picked from a menu */
+    let slid = 0;
+    function move(i, n, after) { const b = B[i]; if (!b || i === n) return; const near = B[n]; B.splice(i, 1); B.splice(B.indexOf(near) + (after ? 1 : 0), 0, b); cur = B.indexOf(b); draw(); changed(); }
+    host.onpointerdown = e => {
+      const g = e.target.closest('.grip'); if (!g || e.button) return; const i = at(e), el = g.closest('.ei'), box = host.closest('dialog'), y0 = e.clientY, s0 = box ? box.scrollTop : 0; let on = false, to = null, y = y0, tm = 0;
+      const rows = () => [...host.querySelectorAll('.ei')], clear = () => rows().forEach(r => r.classList.remove('insa', 'insb'));
+      const show = () => { // where the row would land
+        el.style.transform = `translateY(${y - y0 + (box ? box.scrollTop - s0 : 0)}px)`; clear(); const L = rows().filter(r => r !== el); let t = L.find(r => { const q = r.getBoundingClientRect(); return y < q.top + q.height / 2; }); const after = !t; if (after) t = L[L.length - 1]; t.classList.add(after ? 'insa' : 'insb'); to = [+t.dataset.i, after];
+      };
+      const edge = () => { tm = requestAnimationFrame(edge); if (!box) return; const q = box.getBoundingClientRect(), was = box.scrollTop; if (y > Math.min(q.bottom, innerHeight) - 70) box.scrollTop += 6; else if (y < q.top + 40) box.scrollTop -= 6; if (box.scrollTop !== was) show(); };
+      g.setPointerCapture(e.pointerId);
+      g.onpointermove = v => { y = v.clientY; if (!on) { if (Math.abs(y - y0) < 6) return; on = true; el.classList.add('lift'); edge(); } show(); };
+      const end = ok => { g.onpointermove = g.onpointerup = g.onpointercancel = null; cancelAnimationFrame(tm); if (!on) return; slid = Date.now(); clear(); el.classList.remove('lift'); el.style.transform = ''; if (ok && to) move(i, ...to); };
+      g.onpointerup = () => end(true); g.onpointercancel = () => end(false);
     };
     /* toolbar: k is check, ul or ol; pressing the same one again returns the row to text */
     function type(k) {
@@ -79,4 +94,4 @@ const Editor = (() => {
   return { make, tools, parse, toMd };
 })();
 // toolbar presses must not take the caret (or the phone keyboard) away from the row being edited
-addEventListener('mousedown', e => { if (e.target.closest('.tools')) e.preventDefault(); });
+addEventListener('mousedown', e => { if (e.target.closest('.tools,.ei .grip')) e.preventDefault(); });
