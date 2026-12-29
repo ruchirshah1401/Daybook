@@ -191,6 +191,17 @@ const Model = {
     return { ord: v[seq.indexOf(me)], extra };
   },
 
+  /* puts an open subtask before or after another one of the same task */
+  moveKid(id, near, after) {
+    const me = Model.task(id), was = Model.kids(me.parent).filter(Model.open).sort((a, b) => a.ord - b.ord), seq = was.filter(t => t.id !== id), at = seq.findIndex(t => t.id === near); if (at < 0) return;
+    const i = at + (after ? 1 : 0), a = seq[i - 1], b = seq[i]; seq.splice(i, 0, me); if (seq.every((t, n) => t.id === was[n].id)) return;
+    let ord = a && b ? (a.ord + b.ord) / 2 : a ? a.ord + 1024 : b.ord - 1024, extra = [];
+    if (a && b && !(ord > a.ord && ord < b.ord)) { // no room between them, so the whole set is numbered again
+      const v = seq.map(t => t.ord).sort((x, y) => x - y); for (let n = 1; n < v.length; n++) if (v[n] <= v[n - 1]) v[n] = v[n - 1] + 1;
+      ord = v[i]; extra = seq.map((t, n) => t.id !== id && t.ord !== v[n] ? { c: 'tasks', id: t.id, up: { ord: v[n] } } : null).filter(Boolean);
+    }
+    Model.patch([id], { ord }, 'Subtask moved', false, extra);
+  },
   /* tasks that can trade places with t inside one group: same parent, same pinned state, not done */
   peers(t, ts) { const has = new Set(ts.map(x => x.id)), up = x => has.has(x.parent) ? x.parent : null; return ts.filter(x => !x.done && up(x) === up(t) && !!x.pin === !!t.pin); },
   /* splits a view into groups; `drop` is the change applied to a task dropped there */
