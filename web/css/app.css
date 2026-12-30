@@ -118,6 +118,8 @@ dialog .toast{margin:0 20px 18px;justify-content:space-between}
  .tools{gap:5px}.tools .chip{padding:0 8px;gap:4px;font-size:13px}
  .lg{display:none}.dc .more{padding:0}
  .fab{bottom:calc(74px + env(safe-area-inset-bottom));right:16px}.bulk{bottom:76px}.toasts{bottom:calc(76px + env(safe-area-inset-bottom))}
+ /* the title gets the room: the date button moves into the three-dot menu, and the grip sits near the screen edge */
+ .ra [data-act=when]{display:none}.ra .ib{width:32px}.task{gap:2px}.task>.grip{width:32px}#view .task>.grip{margin-right:-10px}#view .board .task>.grip{width:34px;margin-right:-5px}
  .ra{opacity:1}.ra .mo{display:none}.det{width:100%}.mx{gap:8px;padding-bottom:12px}.qd{padding:8px 10px}.qd .mt{display:none}.qd .tt{font-size:15px}.mon,.tg,.gt{margin-bottom:0}#view.wide{padding-inline:8px}#view.wide .board{margin-inline:-8px}.fx,.ch2{grid-template-columns:minmax(0,1fr)}.st4{grid-template-columns:repeat(2,minmax(0,1fr))}
  .hb{grid-template-columns:repeat(7,minmax(0,1fr)) 44px;padding:6px 0}.hb .nm{grid-column:1/-1;padding:0}.hb .nm b{display:inline;margin-right:8px}.hb.h .nm{display:none}.hc{margin:auto}.mon{grid-auto-rows:minmax(76px,1fr)}.mon .ev{padding:1px 3px;border-left-width:2px;text-overflow:clip}.gt .in{width:calc(var(--n)*var(--w) + 110px)}.gr>.lb{width:110px}
  #qa{margin:auto 0 0;width:100%;max-width:100%;border-radius:20px 20px 0 0}
