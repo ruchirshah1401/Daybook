@@ -148,11 +148,10 @@ const V = {
   },
   dlPanel(t) {
     if (!t.deadline || t.done) return ''; const s = Model.dlState(t), al = Model.dlAlerts(t).filter(x => x.at > Date.now());
-    return `<div class="sec dl ${V.dlLook(t, s)}"><h3>Deadline <button class="btn g" data-act="ddead">Edit</button></h3><p class="dls">${V.dlSay(t, s)}</p>${V.dlBar(s)}<p>${esc(V.dlFacts(t, s))}</p>`
+    const more = [s.moved ? V.dlMoved(s) : '', t.dlmute ? 'Alerts off' : al.length ? al.length + (al.length === 1 ? ' alert' : ' alerts') + ' to come' : ''].filter(Boolean).join(', ') || 'Alerts';
+    return `<div class="sec dl ${V.dlLook(t, s)}" role="group" aria-label="Deadline"><div class="dlr"><div class="grow"><p class="dls">${V.dlSay(t, s)}</p><p class="sm mute">${esc(V.dlFacts(t, s))}</p></div>${V.dlBtn(t, s)}</div>${V.dlBar(s)}`
       + (s.late ? `<p class="sm">You plan to start ${V.when(s.plan)}${s.last ? `, but it needs ${C.fmtDur(t.dur)}. Start by ${V.when(s.last)} instead` : ', which is after the deadline'}.</p>` : '')
-      + `<div class="ln2">${V.dlBtn(t, s)}${s.missed || t.began ? '' : '<button class="btn q" data-act="dldone">Done</button>'}</div>`
-      + `<details><summary class="mute sm">${t.dlmute ? 'Alerts are off' : al.length + (al.length === 1 ? ' alert' : ' alerts') + ' to come'}</summary>${al.length ? `<ul class="fh">${al.map(x => `<li><b>${V.when(x.at)}</b>${esc(x.msg)}</li>`).join('')}</ul>` : ''}<button class="btn g" data-act="dlmute">${t.dlmute ? 'Turn alerts on' : 'Turn alerts off'}</button></details>`
-      + (s.moved ? `<details><summary class="mute sm">${V.dlMoved(s)}</summary><ul class="fh">${[...t.dlog].reverse().map(x => `<li><b>Was ${V.when(x.from)}</b>${esc(x.why || 'No reason given')}</li>`).join('')}</ul></details>` : '') + '</div>';
+      + `<div class="dlr top0"><details class="grow"><summary class="mute sm">${more}</summary>${al.length ? `<ul class="fh">${al.map(x => `<li><b>${V.when(x.at)}</b>${esc(x.msg)}</li>`).join('')}</ul>` : ''}${s.moved ? `<ul class="fh">${[...t.dlog].reverse().map(x => `<li><b>Was ${V.when(x.from)}</b>${esc(x.why || 'No reason given')}</li>`).join('')}</ul>` : ''}<button class="btn g" data-act="dlmute">${t.dlmute ? 'Turn alerts on' : 'Turn alerts off'}</button></details><button class="btn g" data-act="ddead" aria-label="Edit deadline">Edit</button></div></div>`;
   },
   /* the follow-up part of the details panel */
   fuPanel(t) {
