@@ -38,7 +38,7 @@ const Model = {
   },
 
   make(o) {
-    return { t: '', desc: '', list: 'inbox', sec: null, parent: null, pri: 4, tags: [], due: null, time: null, dur: null, end: null, deadline: null, rep: null, rem: [], done: 0, wont: false, del: 0, pin: false, kind: 'task', check: [], cm: [], files: [], pomo: 0, fu: null, ord: Model.nextOrd(), made: Date.now(), ...o };
+    return { t: '', desc: '', list: 'inbox', sec: null, parent: null, pri: 4, tags: [], due: null, time: null, dur: null, end: null, deadline: null, rep: null, rem: [], done: 0, wont: false, del: 0, pin: false, kind: 'task', check: [], cm: [], files: [], pomo: 0, fu: null, dlt: null, dlat: Date.now(), dlog: [], began: 0, ord: Model.nextOrd(), made: Date.now(), ...o };
   },
   /* turns a parsed quick-add line into operations; creates the list when its name is new */
   fromParse(p, base = {}, extra = {}) {
@@ -46,7 +46,7 @@ const Model = {
     if (p.newList) { list = C.uid(); ops.push({ c: 'lists', id: list, set: { name: p.newList, color: COLORS[S.lists.size % COLORS.length], ord: Date.now(), secs: [] } }); }
     const id = C.uid(), o = {
       ...base, t: p.title || 'Untitled', list, sec: p.sec || (list === (base.list || 'inbox') ? base.sec || null : null), pri: p.pri || base.pri || 4, tags: [...new Set([...(base.tags || []), ...p.tags])],
-      due: p.date || base.due || null, time: p.time || base.time || null, dur: p.dur || base.dur || null, end: p.end || null, deadline: p.deadline || null, rep: p.rep || null, rem: p.rem || base.rem || [], ...extra
+      due: p.date || base.due || null, time: p.time || base.time || null, dur: p.dur || base.dur || null, end: p.end || null, deadline: p.deadline || base.deadline || null, dlt: p.deadline ? p.dlt || null : base.dlt || null, rep: p.rep || null, rem: p.rem || base.rem || [], ...extra
     };
     ops.push({ c: 'tasks', id, set: Model.make(o) }); return { ops, id };
   },
@@ -76,6 +76,43 @@ const Model = {
     Store.commit(ops, 'Check-in saved. Next: ' + C.fmtDate(next));
   },
 
+  /* ---- deadlines: deadline (day) + dlt (time, or null for the end of that day), dur (how long it takes), began (when work started),
+     dlat (when this deadline was set), dlog [{at, from, why}] (one entry each time it was pushed back), dlmute (no alerts) ---- */
+  dlAt: t => t.deadline ? C.D(t.deadline).setHours(0, t.dlt ? C.mins(t.dlt) : 1439, 0, 0) : 0,
+  /* the latest moment to start, counting back only through 8 am to 10 pm so nobody is told to start at 3 am */
+  startBy(at, dur) {
+    let t = at, need = dur * 6e4;
+    for (let i = 0; i < 60; i++) { const d = new Date(t), a = new Date(d).setHours(8, 0, 0, 0), e = Math.min(t, new Date(d).setHours(22, 0, 0, 0)); if (e - a >= need) return e - need; if (e > a) need -= e - a; t = C.D(C.add(C.iso(d), -1)).setHours(22, 0, 0, 0); }
+    return t;
+  },
+  dlState(t, now = Date.now()) {
+    const at = Model.dlAt(t), left = at - now, last = t.dur ? Model.startBy(at, t.dur * 1.25) : 0, // a quarter extra, because work runs over
+      hard = t.dur ? Model.startBy(at, t.dur) : at - 1, plan = t.due && t.time ? C.D(t.due).setHours(0, C.mins(t.time), 0, 0) : 0, from = Math.min(t.dlat || t.made || now, now), missed = left <= 0, fit = !!plan && plan <= hard; // fit: the planned start leaves enough time
+    const need = !missed && !t.began && (fit ? now >= plan : last && now >= last), late = !missed && !t.began && plan > now && !fit;
+    return { at, left, last, plan, fit, missed, need: !!need, late: !!late, tight: !missed && !t.began && !!t.dur && left < t.dur * 6e4, used: missed ? 1 : Math.max(0, Math.min(1, (now - from) / Math.max(1, at - from))), moved: (t.dlog || []).length, key: missed ? 0 : need ? 1 : t.began ? 2 : 3 };
+  },
+  deadlines() { const arch = Model.archived(); return Model.tasks().filter(t => Model.open(t) && t.kind !== 'note' && t.deadline && !arch.has(t.list)).map(t => ({ t, s: Model.dlState(t) })).sort((a, b) => a.s.key - b.s.key || a.s.at - b.s.at); },
+  /* the alerts a deadline brings: they get closer together, and end when the task is done, dropped or given a new deadline */
+  dlAlerts(t) {
+    if (!t.deadline || !Model.open(t) || t.dlmute) return []; const s = Model.dlState(t), H = 36e5, out = [], from = t.dlat || t.made || 0, day = (n, time) => C.D(C.add(t.deadline, n)).setHours(0, C.mins(time), 0, 0), all = Store.settings().allday;
+    const put = (k, at, msg) => { if (at > from && !out.some(x => Math.abs(x.at - at) < 6e5)) out.push({ k, at, msg }); };
+    if (t.dlt) put('now', s.at, 'Time’s up. Finish it, move it or drop it');
+    if (!t.began) {
+      if (s.plan && s.plan < s.at && !(t.rem || []).includes(0)) put('go', s.plan, 'Time to start');
+      if (s.last && !s.fit) put('last', s.last, `Start now to finish on time. It takes ${C.fmtDur(t.dur)}`);
+    }
+    if (t.dlt) { put('hour', s.at - H, '1 hour left'); put('day', s.at - 24 * H, 'Due tomorrow by ' + C.fmtTime(t.dlt)); }
+    else { put('hour', day(0, '18:00'), 'Due tonight'); put('day', day(0, all), 'Due today'); put('eve', day(-1, all), 'Due tomorrow'); }
+    for (let n = 1; n < 4; n++) put('late' + n, day(n, all), 'Missed and still open. Finish it, move it or drop it');
+    return out.sort((a, b) => a.at - b.at);
+  },
+  /* v: {deadline, dlt, dur, due, time, why}. A later deadline counts as a move. */
+  setDeadline(t, v) {
+    const { why, ...up } = v, was = Model.dlAt(t), at = Model.dlAt(up); if ((up.due || null) === (t.due || null)) delete up.due;
+    if (!at) Object.assign(up, { dlog: [], dlmute: false }); else if (at !== was) { up.dlat = Date.now(); if (was && at > was) up.dlog = [...(t.dlog || []), { at: Date.now(), from: was, why: why || '' }]; }
+    Model.patch([t.id], up, !at ? (was ? 'Deadline removed' : 'Saved') : !was ? 'Deadline set' : at > was ? 'Deadline moved' : 'Deadline saved');
+  },
+
   complete(t, wont = false, note = '') {
     const all = Model.tasks(), now = Date.now(), ops = [], ws = Store.settings().ws;
     if (t.rep && !wont) {
@@ -83,14 +120,14 @@ const Model = {
       if (nx) {
         const { id, ...body } = t;
         ops.push({ c: 'tasks', id: C.uid(), set: { ...body, rep: null, done: now, of: t.id, parent: null, pin: false, cm: [], files: [], ...Model.fuClose(t, note) } });
-        ops.push({ c: 'tasks', id: t.id, up: { ...nx, ...(Model.fuOn(t) ? { fu: { ...t.fu, at: now, log: [], next: Model.fuNext(t.fu) || t.fu.next } } : {}), check: [], desc: Model.desc(t).replace(/^(\s*[-*] )\[[xX]\]/gm, '$1[ ]') } });
+        ops.push({ c: 'tasks', id: t.id, up: { ...nx, began: 0, dlog: [], dlat: now, ...(Model.fuOn(t) ? { fu: { ...t.fu, at: now, log: [], next: Model.fuNext(t.fu) || t.fu.next } } : {}), check: [], desc: Model.desc(t).replace(/^(\s*[-*] )\[[xX]\]/gm, '$1[ ]') } });
         Model.descend(t.id, all).forEach(k => { if (k.done && !k.del) ops.push({ c: 'tasks', id: k.id, up: { done: 0, ...Model.fuReopen(k) } }); });
         return { ops, label: 'Done. Next: ' + C.fmtDate(nx.due) + (nx.time ? ', ' + C.fmtTime(nx.time) : '') };
       }
     }
     ops.push({ c: 'tasks', id: t.id, up: { done: now, wont, ...Model.fuClose(t, note) } });
     Model.descend(t.id, all).forEach(k => { if (Model.open(k)) ops.push({ c: 'tasks', id: k.id, up: { done: now, wont, ...Model.fuClose(k) } }); });
-    return { ops, label: (wont ? 'Marked won’t do' : Model.fuOn(t) ? 'Closed' : 'Completed') + ': ' + t.t };
+    return { ops, label: (wont ? 'Marked won’t do' : Model.fuOn(t) ? 'Closed' : 'Completed') + ': ' + t.t + (t.deadline && !wont && now < Model.dlAt(t) ? `, ${C.fmtLeft(Model.dlAt(t) - now)} early` : '') };
   },
   /* unticking the newest finished copy of a repeating task puts the series back a step instead of leaving two; null when the series has moved on */
   stepBack(c) {
@@ -114,7 +151,7 @@ const Model = {
     ids.forEach(id => {
       const t = Model.task(id); if (!t) return; const u = { ...up };
       if ('due' in u && u.due && t.end && t.due && !('end' in u)) u.end = C.add(u.due, C.diff(t.end, t.due));
-      if ('due' in u && !u.due) Object.assign(u, { time: null, end: null, rep: null, dur: null });
+      if ('due' in u && !u.due) Object.assign(u, { time: null, end: null, rep: null, dur: ('deadline' in u ? u.deadline : t.deadline) ? ('dur' in u ? u.dur : t.dur) : null });
       if (u.list && u.list !== t.list) { if (!('sec' in u)) u.sec = null; if (!('parent' in u)) u.parent = null; Model.descend(id, all).forEach(k => ops.push({ c: 'tasks', id: k.id, up: { list: u.list, sec: null } })); }
       ops.push({ c: 'tasks', id, up: u });
     });
@@ -123,16 +160,16 @@ const Model = {
   trash(ids) { const all = Model.tasks(), now = Date.now(), set = new Set(ids); ids.forEach(i => Model.descend(i, all).forEach(k => set.add(k.id))); Store.commit([...set].map(id => ({ c: 'tasks', id, up: { del: now } })), set.size > 1 ? set.size + ' tasks moved to trash' : 'Moved to trash'); },
   purge(ids) { Store.commit(ids.map(id => ({ c: 'tasks', id, del: true })), ids.length + (ids.length === 1 ? ' task' : ' tasks') + ' deleted for good'); },
   duplicate(id) {
-    const all = Model.tasks(), ops = []; const go = (t, parent, top) => { const n = C.uid(), { id: _, ...b } = t; ops.push({ c: 'tasks', id: n, set: { ...b, parent, t: top ? t.t + ' (copy)' : t.t, done: 0, made: Date.now(), ord: (t.ord || 0) + .5, cm: [], fu: Model.fuOn(t) ? Model.fuNew(t.fu) : null } }); Model.children(t.id, all).filter(Model.open).forEach(k => go(k, n)); };
+    const all = Model.tasks(), ops = []; const go = (t, parent, top) => { const n = C.uid(), { id: _, ...b } = t; ops.push({ c: 'tasks', id: n, set: { ...b, parent, t: top ? t.t + ' (copy)' : t.t, done: 0, made: Date.now(), ord: (t.ord || 0) + .5, cm: [], began: 0, dlog: [], dlat: Date.now(), fu: Model.fuOn(t) ? Model.fuNew(t.fu) : null } }); Model.children(t.id, all).filter(Model.open).forEach(k => go(k, n)); };
     const t = Model.task(id); go(t, t.parent, true); Store.commit(ops, 'Duplicated');
   },
 
   /* ---- views ---- */
-  NAMES: { inbox: 'Inbox', today: 'Today', tomorrow: 'Tomorrow', week: 'Upcoming', follow: 'Follow-ups', all: 'All tasks', pinned: 'Pinned', notes: 'Notes', done: 'Completed', wont: 'Won’t do', trash: 'Trash', cal: 'Calendar', matrix: 'Priority matrix', timeline: 'Timeline', focus: 'Focus', habits: 'Habits', stats: 'Statistics', counts: 'Countdowns', prefs: 'Preferences', templates: 'Templates' },
+  NAMES: { inbox: 'Inbox', today: 'Today', tomorrow: 'Tomorrow', week: 'Upcoming', follow: 'Follow-ups', deadlines: 'Deadlines', all: 'All tasks', pinned: 'Pinned', notes: 'Notes', done: 'Completed', wont: 'Won’t do', trash: 'Trash', cal: 'Calendar', matrix: 'Priority matrix', timeline: 'Timeline', focus: 'Focus', habits: 'Habits', stats: 'Statistics', counts: 'Countdowns', prefs: 'Preferences', templates: 'Templates' },
   resolve(v) {
     const all = Model.tasks(), td = C.today(), arch = Model.archived(), live = all.filter(t => !t.del && !arch.has(t.list)), out = { id: v, title: Model.NAMES[v] || 'Not found', base: {}, group: 'none', all, p: {} };
     const both = f => { const m = live.filter(f); out.tasks = m.filter(t => !t.done); out.doneT = m.filter(t => t.done).sort((a, b) => b.done - a.done); };
-    if (v === 'today') { both(t => t.kind !== 'note' && ((t.done && C.iso(new Date(t.done)) === td) || (!t.done && ((!!t.due && t.due <= td) || (t.deadline && t.deadline <= td))))); out.group = 'date'; out.base = { due: td }; }
+    if (v === 'today') { both(t => t.kind !== 'note' && ((t.done && C.iso(new Date(t.done)) === td) || (!t.done && ((!!t.due && t.due <= td) || (t.deadline && (t.deadline <= td || (t.dur && !t.began && C.iso(new Date(Model.dlState(t).last)) <= td))))))); out.group = 'date'; out.base = { due: td }; }
     else if (v === 'tomorrow') { both(t => t.due === C.add(td, 1)); out.base = { due: C.add(td, 1) }; }
     else if (v === 'week') { both(t => !!t.due && !t.done); out.group = 'date'; out.base = { due: td }; }
     else if (v === 'all') { both(t => t.kind !== 'note'); out.group = 'list'; }
@@ -161,7 +198,7 @@ const Model = {
   },
   sorter(k) {
     const due = t => (t.due || '9999') + (t.time || '99:99');
-    return { manual: (a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || a.ord - b.ord, smart: (a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || due(a).localeCompare(due(b)) || a.pri - b.pri || a.ord - b.ord, date: (a, b) => due(a).localeCompare(due(b)) || a.ord - b.ord, pri: (a, b) => a.pri - b.pri || due(a).localeCompare(due(b)), name: (a, b) => a.t.localeCompare(b.t), made: (a, b) => b.made - a.made, deadline: (a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999') }[k] || ((a, b) => a.ord - b.ord);
+    return { manual: (a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || a.ord - b.ord, smart: (a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || due(a).localeCompare(due(b)) || a.pri - b.pri || a.ord - b.ord, date: (a, b) => due(a).localeCompare(due(b)) || a.ord - b.ord, pri: (a, b) => a.pri - b.pri || due(a).localeCompare(due(b)), name: (a, b) => a.t.localeCompare(b.t), made: (a, b) => b.made - a.made, deadline: (a, b) => ((a.deadline || '9999') + (a.dlt || '99')).localeCompare((b.deadline || '9999') + (b.dlt || '99')) }[k] || ((a, b) => a.ord - b.ord);
   },
   /* column order is saved per view and per grouping; day columns are remembered by position (d0 is today) */
   colKey: (g, k) => g === 'date' && /^\d{4}-/.test(k) ? 'd' + C.diff(k, C.today()) : k,
@@ -236,7 +273,7 @@ const Model = {
   agenda(from, to) {
     const arch = Model.archived(), out = []; const push = (d, x) => { if (d >= from && d <= to) out.push({ d, ...x }); };
     Model.tasks().forEach(t => {
-      if (t.del || t.wont || !t.due || arch.has(t.list)) return; const l = Model.list(t.list) || {}, b = { id: t.id, t: t.t, time: t.time, dur: t.dur, color: color(l.color), done: !!t.done, pri: t.pri };
+      if (t.del || t.wont || arch.has(t.list)) return; const l = Model.list(t.list) || {}; if (t.deadline && !t.done) push(t.deadline, { id: t.id, t: 'Deadline: ' + t.t, time: t.dlt, color: '#c0392b', ghost: true, pri: 0 }); if (!t.due) return; const b = { id: t.id, t: t.t, time: t.time, dur: t.dur, color: color(l.color), done: !!t.done, pri: t.pri };
       if (t.end && t.end > t.due) for (let d = t.due < from ? from : t.due; d <= t.end && d <= to; d = C.add(d, 1)) push(d, { ...b, time: null }); else push(t.due, b);
       if (!t.done) C.occurrences(t, from, to, Store.settings().ws).forEach(d => push(d, { ...b, ghost: true }));
     });

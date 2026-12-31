@@ -22,3 +22,19 @@ assert.equal(await daily(place, '2026-12-26', F), false); assert.equal(mem.get('
 assert.deepEqual(changes(txt, F, false).map(o => o.id), ['a', 'b', 'l']); assert.deepEqual(changes(txt, F, true).map(o => o.id), ['a', 'b', 'c', 'l', 'settings']);
 F.S.tasks.clear(); assert.equal(await daily(place, '2026-12-27', F), false); assert.equal(mem.size, 1);
 console.log('backup tests passed');
+
+/* deadlines */
+const N = new Date(2026, 11, 25, 10, 0), dp = (s, o) => { const r = C.parse(s, { now: N, ...o }); return [r.title, r.date || null, r.time || null, r.deadline || null, r.dlt || null]; };
+assert.deepEqual(dp('Write report 3pm finish by 6pm'), ['Write report', '2026-12-25', '15:00', '2026-12-25', '18:00']);
+assert.deepEqual(dp('Send papers finish by tomorrow 5pm'), ['Send papers', null, null, '2026-12-26', '17:00']); assert.deepEqual(dp('Send papers finish by 5:30 pm on 28 dec'), ['Send papers', null, null, '2026-12-28', '17:30']);
+assert.deepEqual(dp('Tax {31 dec}'), ['Tax', null, null, '2026-12-31', null]); assert.deepEqual(dp('Send papers finish by 9am'), ['Send papers', null, null, '2026-12-26', '09:00']);
+assert.deepEqual(dp('Ask about the deadline extension'), ['Ask about the deadline extension', null, null, null, null]); assert.deepEqual(dp('Finish by myself'), ['Finish by myself', null, null, null, null]);
+const T = (d, h, m = 0) => C.D(d).setHours(h, m, 0, 0), D1 = '2026-12-25', D2 = '2026-12-26';
+assert.equal(Model.startBy(T(D1, 17), 120), T(D1, 15)); assert.equal(Model.startBy(T(D2, 9), 180), T(D1, 20)); assert.equal(Model.startBy(T(D1, 23, 59), 60), T(D1, 21)); assert.equal(Model.startBy(T(D2, 7), 60), T(D1, 21));
+const dl = x => ({ ...base, id: 'x', t: 'x', deadline: D1, dlt: '17:00', dur: 120, dlat: T('2026-12-23', 9), dlog: [], ...x }), st = (x, h) => { const s = Model.dlState(dl(x), T(D1, h)); return [s.missed, s.need, s.late, s.tight]; };
+assert.deepEqual(st({}, 14), [false, false, false, false]); assert.deepEqual(st({}, 15), [false, true, false, false]); assert.deepEqual(st({}, 16), [false, true, false, true]); assert.deepEqual(st({}, 18), [true, false, false, false]);
+assert.deepEqual(st({ due: D1, time: '16:00' }, 10), [false, false, true, false]); assert.deepEqual(st({ began: 1 }, 16), [false, false, false, false]);
+assert.deepEqual(Model.dlAlerts(dl({ due: D1, time: '13:00' })).map(x => x.k), ['day', 'go', 'hour', 'now', 'late1', 'late2', 'late3']); assert.deepEqual(Model.dlAlerts(dl({ began: 1, dlt: null })).map(x => x.k), ['eve', 'day', 'hour', 'late1', 'late2', 'late3']);
+assert.deepEqual(Model.dlAlerts(dl({ due: D1, time: '16:30' })).map(x => x.k).slice(0, 4), ['day', 'last', 'hour', 'go'].slice(0, 4));
+assert.equal(Model.dlAlerts(dl({ done: 1 })).length, 0); assert.equal(Model.dlAlerts(dl({ dlmute: true })).length, 0);
+console.log('deadline tests passed');

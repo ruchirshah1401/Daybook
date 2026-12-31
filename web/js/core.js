@@ -30,6 +30,9 @@
   };
   const fmtDur = m => m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '') : m + 'm';
 
+  /* a span in milliseconds, rounded to what matters at that distance */
+  const fmtLeft = ms => { const m = Math.max(1, Math.round(Math.abs(ms) / 6e4)); return m >= 2880 ? Math.floor(m / 1440) + ' days' : m >= 1440 ? '1 day' + (m >= 1500 ? ' ' + Math.floor(m / 60 - 24) + 'h' : '') : m >= 600 ? Math.floor(m / 60) + 'h' : m >= 60 ? fmtDur(m) : m + ' min'; };
+
   /* ---------- recurrence ----------
      rep = {f:'h|d|w|m|y', n, wd:[0-6], md:1-31 or 32=last, nth:1-5 or -1, nwd, from:'due'|'done', until, left} */
   const rep = o => Object.assign({ f: 'd', n: 1, wd: [], md: 0, nth: 0, nwd: 0, from: 'due', until: '', left: 0 }, o);
@@ -153,6 +156,19 @@
   const toDate = (s, now) => { const r = findDate(String(s).trim(), now); return r ? r.date : null; };
   const h12 = (h, m, ap) => { h = +h; if (h > 23 || +m > 59) return null; if (ap) { if (h < 1 || h > 12) return null; h = h % 12 + (/p/i.test(ap) ? 12 : 0); } return pad(h) + ':' + pad(+m || 0); };
 
+  /* a finish-by moment at the start of s: "fri 5pm", "5pm tomorrow", "28 dec", "6:30 pm" */
+  function findDead(s, now) {
+    let r = s, date = null, time = null;
+    for (let k = 0; k < 2; k++) {
+      const m = !time && (/^\s*(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?=$|[\s,.;!?)}])/i.exec(r) || /^\s*(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)(?=$|[\s,.;!?)}])/.exec(r)), t = m && h12(m[1], m[2], m[3]);
+      if (t) { time = t; r = r.slice(m[0].length); continue; }
+      if (date) break; const lead = /^\s*/.exec(r)[0].length, w = r.slice(lead).split(/(\s+)/);
+      for (let n = 9; n > 0; n -= 2) { const d = findDate(w.slice(0, n).join(''), now); if (d && d.i === 0) { date = d.date; time = time || d.time; r = r.slice(lead + d.raw.length); break; } }
+      if (!date) break;
+    }
+    return date || time ? { date, time, raw: s.slice(0, s.length - r.length) } : null;
+  }
+
   function parse(text, o = {}) {
     const now = o.now || new Date(), td = iso(now), lists = o.lists || [], ignore = o.ignore || [];
     let s = ' ' + text + ' ';
@@ -165,9 +181,13 @@
       if (fn([m[2], ...m.slice(3)]) === false) return false;
       cut(m[2], m.index + m[1].length, kind); return true;
     };
-    // deadline {25 dec}
+    // deadline {25 dec 5pm}, or "finish by fri 5pm"
     const dl = /\{([^}]+)\}/.exec(s);
-    if (dl && !skip(dl[0])) { const d = toDate(dl[1], now); if (d) { out.deadline = d; cut(dl[0], dl.index, 'deadline'); } }
+    if (dl && !skip(dl[0])) { const d = findDead(dl[1], now); if (d) { out.deadline = d.date; out.dlt = d.time; cut(dl[0], dl.index, 'deadline'); } }
+    else {
+      const m = /(^|[\s,(])((?:finish(?:ed)?\s+by|deadline)\s+)/i.exec(s), i = m && m.index + m[1].length, d = m && s.slice(0, i).trim() && findDead(s.slice(i + m[2].length), now), raw = d && m[2] + d.raw;
+      if (d && !skip(raw)) { out.deadline = d.date; out.dlt = d.time; cut(raw, i, 'deadline'); }
+    }
     // #list, longest known name first; an unknown word makes a new list
     for (const l of [...lists].sort((a, b) => b.name.length - a.name.length)) {
       const i = s.toLowerCase().indexOf(' #' + l.name.toLowerCase());
@@ -241,6 +261,9 @@
       if (out.rep.f === 'm' && !out.rep.md && !out.rep.nth) out.rep.md = D(out.date).getDate();
       if (out.rep.f === 'h' && !out.time) out.time = pad(now.getHours()) + ':' + pad(now.getMinutes());
     } else if (out.time && !out.date && !o.date) out.date = mins(out.time) > now.getHours() * 60 + now.getMinutes() ? td : add(td, 1);
+    if (out.dlt && !out.deadline) { // only a time was given: the day it starts, or the next time the clock shows it
+      const d = out.date || o.date; out.deadline = d ? (out.time && mins(out.dlt) <= mins(out.time) ? add(d, 1) : d) : mins(out.dlt) > now.getHours() * 60 + now.getMinutes() ? td : add(td, 1);
+    }
     if (span > 1) { out.date = out.date || td; out.end = add(out.date, span - 1); }
     out.title = s.replace(/\s+/g, ' ').replace(/\s+([,.;!?])/g, '$1').replace(/^[\s,]+|[\s,]+$/g, '');
     return out;
@@ -401,6 +424,6 @@
     return null;
   }
 
-  root.Core = { pad, iso, D, today, add, diff, dow, dim, addMonths, weekStart, mins, hm, uid, DAYS, DAYL, MON, fmtTime, fmtDate, fmtDur, rep, firstOcc, nextOcc, advance, occurrences, repText, findDate, toDate, parse, compile, toRRule, fromRRule, toICS, fromICS, csvRows, toCSV, importCSV };
+  root.Core = { pad, iso, D, today, add, diff, dow, dim, addMonths, weekStart, mins, hm, uid, DAYS, DAYL, MON, fmtTime, fmtDate, fmtDur, fmtLeft, rep, firstOcc, nextOcc, advance, occurrences, repText, findDate, toDate, parse, compile, toRRule, fromRRule, toICS, fromICS, csvRows, toCSV, importCSV };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);

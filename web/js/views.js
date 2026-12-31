@@ -27,7 +27,7 @@ const V = {
     const roots = L.filter(l => !l.arch && (!l.parent || !L.some(x => x.id === l.parent))), fav = [...L.filter(l => l.fav && !l.arch).map(l => a('l-' + l.id, dot(l.color), l.name, cnt[l.id], { list: l.id })), ...Model.coll('filters').filter(f => f.fav).map(f => a('f-' + f.id, ic('filter'), f.name))].join('');
     const tags = Model.tags(), ar = L.filter(l => l.arch), h = (t, act, lab) => `<h2>${t}${act ? `<button data-act="${act}" aria-label="${lab}" title="${lab}">${ic('plus')}</button>` : ''}</h2>`;
     return `<div class="brand">Daybook ${`<button class="ib" style="color:inherit" data-act="search" aria-label="Search" title="Search (/)">${ic('search')}</button>`}</div>`
-      + a('inbox', ic('inbox'), 'Inbox', cnt.inbox, { list: 'inbox', sec: null, parent: null }) + a('today', ic('today'), 'Today', n(t => !!t.due && t.due <= td), { due: td }) + a('tomorrow', ic('tomorrow'), 'Tomorrow', n(t => t.due === C.add(td, 1)), { due: C.add(td, 1) }) + a('week', ic('up'), 'Upcoming') + a('follow', ic('fu'), 'Follow-ups', Model.follows().filter(x => x.s.need).length) + a('all', ic('all'), 'All tasks', live.length) + (all.some(t => t.pin && Model.open(t)) ? a('pinned', ic('pin'), 'Pinned') : '')
+      + a('inbox', ic('inbox'), 'Inbox', cnt.inbox, { list: 'inbox', sec: null, parent: null }) + a('today', ic('today'), 'Today', n(t => !!t.due && t.due <= td), { due: td }) + a('tomorrow', ic('tomorrow'), 'Tomorrow', n(t => t.due === C.add(td, 1)), { due: C.add(td, 1) }) + a('week', ic('up'), 'Upcoming') + a('follow', ic('fu'), 'Follow-ups', Model.follows().filter(x => x.s.need).length) + a('deadlines', ic('end'), 'Deadlines', Model.deadlines().filter(x => x.s.missed || x.s.need).length) + a('all', ic('all'), 'All tasks', live.length) + (all.some(t => t.pin && Model.open(t)) ? a('pinned', ic('pin'), 'Pinned') : '')
       + h('Plan') + a('cal', ic('week'), 'Calendar') + a('timeline', ic('timeline'), 'Timeline') + a('matrix', ic('matrix'), 'Priority matrix') + a('focus', ic('focus'), 'Focus') + a('habits', ic('habits'), 'Habits') + a('counts', ic('counts'), 'Countdowns') + a('notes', ic('note'), 'Notes') + a('stats', ic('stats'), 'Statistics')
       + (fav ? h('Favourites') + fav : '') + h('Lists', 'newlist', 'Add list or folder') + (roots.map(l => li(l, 0)).join('') || '<a href="#" data-act="newlist"><span class="n" style="color:var(--railmute)">Add your first list</span></a>')
       + h('Filters', 'newfilter', 'Add filter') + Model.coll('filters').map(f => a('f-' + f.id, ic('filter'), f.name, '', null, 'filtermenu')).join('')
@@ -40,7 +40,7 @@ const V = {
     const m = [], td = C.today(), l = Model.list(t.list), kids = Model.kids(t.id).filter(k => !k.del);
     if (t.parent && !r.tasks.some(x => x.id === t.parent)) { const p = Model.task(t.parent); if (p) m.push(`<span>${ic('sub')}${esc(p.t.slice(0, 30))}</span>`); }
     if (t.due) m.push(`<span class="${Model.overdue(t, td) ? 'over' : t.due === td && !t.done ? 'now' : ''}">${ic(t.rep ? 'repeat' : 'today')}${r.id === 'today' && t.due === td && t.time ? '' : esc(C.fmtDate(t.due)) + (t.end ? ' to ' + esc(C.fmtDate(t.end)) : '') + (t.time ? ', ' : '')}${t.time ? C.fmtTime(t.time) : ''}${t.dur ? ' (' + C.fmtDur(t.dur) + ')' : ''}</span>`);
-    if (t.deadline) m.push(`<span class="${!t.done && t.deadline <= td ? 'over' : ''}">${ic('end')}Deadline ${esc(C.fmtDate(t.deadline))}</span>`);
+    if (t.deadline) { const s = Model.dlState(t); m.push(`<span class="${t.done ? '' : s.missed ? 'over' : s.need || s.left < 36e5 ? 'soon' : ''}">${ic('end')}${t.done ? 'Deadline ' + esc(V.dlDay(t)) : s.missed ? 'Missed by ' + C.fmtLeft(s.left) : (s.need ? 'Start now, ' : '') + C.fmtLeft(s.left) + ' left'}</span>`); }
     if (kids.length) { const n = `${ic('sub')}${kids.filter(k => k.done).length}/${kids.length}`; m.push(r.id !== 'det' && kids.some(k => r.tasks.some(x => x.id === k.id)) ? `<button data-act="fold" data-k="t${esc(t.id)}" aria-expanded="${!U.cl['t' + t.id]}" aria-label="Show or hide subtasks">${n}${ic(U.cl['t' + t.id] ? 'right' : 'down')}</button>` : `<span>${n}</span>`); }
     const tk = Model.ticks(t); if (tk[1]) m.push(`<span>${ic('habits')}${tk[0]}/${tk[1]}</span>`);
     if (t.pomo) { const f = Model.focusLog().filter(x => x.t === t.id).length; m.push(`<span>${ic('focus')}${f}/${t.pomo}</span>`); }
@@ -121,6 +121,39 @@ const V = {
       + (closed.length ? `<section class="grp"><div class="gh"><button class="cl" data-act="fold" data-k="fuc" aria-expanded="${!!U.cl.fuc}">${ic('down')}Closed <small>${closed.length}</small></button></div>${U.cl.fuc ? closed.slice(0, 50).map(t => `<article class="fc" data-id="${esc(t.id)}"><div class="fb" data-act="open" role="button" tabindex="0"><h3>${V.inline(t.t)}</h3><p class="sm mute">${ic('check')}<span>Closed ${V.rel(C.iso(new Date(t.fu.closed)))}, after ${t.fu.log.length} ${t.fu.log.length === 1 ? 'update' : 'updates'}</span></p></div></article>`).join('') : ''}</section>` : '') + '</div>';
   },
   fuBanner() { const n = Model.follows().filter(x => x.s.need).length; return n ? `<button class="fban" data-act="go" data-v="follow">${ic('fu')}<span class="grow">${n} ${n === 1 ? 'follow-up needs' : 'follow-ups need'} a check-in</span>${ic('right')}</button>` : ''; },
+  /* ---- deadlines ---- */
+  dlDay: (t, low) => (low ? V.rel : C.fmtDate)(t.deadline) + (t.dlt ? ', ' + C.fmtTime(t.dlt) : ''),
+  when(ms) { const d = new Date(ms), i = C.iso(d), h = C.fmtTime(C.pad(d.getHours()) + ':' + C.pad(d.getMinutes())); return i === C.today() ? h : V.rel(i) + ', ' + h; },
+  /* what to do about it, in one line, with the time left */
+  dlSay(t, s) {
+    if (s.missed) return `<b>Missed by ${C.fmtLeft(s.left)}</b>`;
+    const left = C.fmtLeft(s.left) + ' left'; if (t.began) return `<b>${left}</b><span>Started ${V.when(t.began)}</span>`;
+    return `<b>${s.need ? 'Start now, ' : ''}${left}</b>` + (s.tight ? `<span>It takes ${C.fmtDur(t.dur)}, so time is short</span>` : s.late ? `<span>Planned start is too late</span>` : s.need || s.fit ? '' : s.last ? `<span>Start by ${V.when(s.last)}</span>` : '');
+  },
+  dlLook: (t, s) => s.missed ? 'miss' : s.need || s.left < 36e5 ? 'need' : '',
+  dlBar: s => `<i class="dlb" aria-hidden="true"><i style="width:${Math.max(2, Math.round(s.used * 100))}%"></i></i>`,
+  dlMoved: s => s.moved ? `Moved ${s.moved === 1 ? 'once' : s.moved + ' times'}` : '',
+  dlFacts: (t, s) => [`Finish by ${V.dlDay(t, 1)}`, s.plan ? `start ${V.when(s.plan)}` : '', t.dur ? `takes ${C.fmtDur(t.dur)}` : ''].filter(Boolean).join(', '),
+  dlBtn: (t, s, q = '') => s.missed ? `<button class="btn" data-act="decide">Decide</button>` : t.began ? `<button class="btn" data-act="dldone">Done</button>` : `<button class="btn ${s.need ? '' : q}" data-act="begin">Start</button>`,
+  dlCard({ t, s }) { return `<article class="fc dl ${V.dlLook(t, s)}" data-id="${esc(t.id)}"><div class="fb" data-act="open" role="button" tabindex="0"><h3>${V.inline(t.t)}</h3><p class="dls">${V.dlSay(t, s)}</p>${V.dlBar(s)}<p class="sm mute"><span>${esc(V.dlFacts(t, s))}${s.moved ? `. <b>${V.dlMoved(s)}</b>` : ''}</span></p></div>${V.dlBtn(t, s, 'q')}</article>`; },
+  deadlines() {
+    const L = Model.deadlines(), sec = (n, k) => { const x = L.filter(y => y.s.key === k); return x.length ? `<section class="grp"><div class="gh"><b>${n} <small>${x.length}</small></b></div>${x.map(V.dlCard).join('')}</section>` : ''; };
+    const old = Date.now() - 30 * 864e5, dn = Model.tasks().filter(t => t.done > old && !t.wont && !t.del && t.deadline), met = dn.filter(t => t.done <= Model.dlAt(t)).length;
+    if (!L.length && !dn.length) return `<div class="empty"><h2>Finish on time</h2><p class="mute">Give a task a finish-by time and say how long it takes. Daybook works out when you must start and tells you before it’s too late.</p><button class="btn" style="margin-top:14px" data-act="newdl">Add a deadline</button></div>`;
+    return `<div class="col1">${sec('Missed', 0)}${sec('Start now', 1)}${sec('In progress', 2)}${sec('Coming up', 3)}${L.length ? '' : '<p class="mute" style="padding:12px 0">No open deadlines.</p>'}${dn.length ? `<p class="mute">In the last 30 days you finished ${met} of ${dn.length} on time.</p>` : ''}</div>`;
+  },
+  dlBanner() {
+    const L = Model.deadlines(), a = L.filter(x => x.s.missed).length, b = L.filter(x => x.s.need).length; if (!a && !b) return '';
+    return `<button class="fban ${a ? 'miss' : 'need'}" data-act="go" data-v="deadlines">${ic('end')}<span class="grow">${[a && `${a} missed ${a === 1 ? 'deadline' : 'deadlines'}`, b && `${b} to start now`].filter(Boolean).join(', ')}</span>${ic('right')}</button>`;
+  },
+  dlPanel(t) {
+    if (!t.deadline || t.done) return ''; const s = Model.dlState(t), al = Model.dlAlerts(t).filter(x => x.at > Date.now());
+    return `<div class="sec dl ${V.dlLook(t, s)}"><h3>Deadline <button class="btn g" data-act="ddead">Edit</button></h3><p class="dls">${V.dlSay(t, s)}</p>${V.dlBar(s)}<p>${esc(V.dlFacts(t, s))}</p>`
+      + (s.late ? `<p class="sm">You plan to start ${V.when(s.plan)}${s.last ? `, but it needs ${C.fmtDur(t.dur)}. Start by ${V.when(s.last)} instead` : ', which is after the deadline'}.</p>` : '')
+      + `<div class="ln2">${V.dlBtn(t, s)}${s.missed || t.began ? '' : '<button class="btn q" data-act="dldone">Done</button>'}</div>`
+      + `<details><summary class="mute sm">${t.dlmute ? 'Alerts are off' : al.length + (al.length === 1 ? ' alert' : ' alerts') + ' to come'}</summary>${al.length ? `<ul class="fh">${al.map(x => `<li><b>${V.when(x.at)}</b>${esc(x.msg)}</li>`).join('')}</ul>` : ''}<button class="btn g" data-act="dlmute">${t.dlmute ? 'Turn alerts on' : 'Turn alerts off'}</button></details>`
+      + (s.moved ? `<details><summary class="mute sm">${V.dlMoved(s)}</summary><ul class="fh">${[...t.dlog].reverse().map(x => `<li><b>Was ${V.when(x.from)}</b>${esc(x.why || 'No reason given')}</li>`).join('')}</ul></details>` : '') + '</div>';
+  },
   /* the follow-up part of the details panel */
   fuPanel(t) {
     const f = t.fu; if (!f) return ''; const on = Model.fuOn(t) && !t.done, s = on && Model.fuState(t), H = [...f.log].reverse(), day = x => C.fmtDate(C.iso(new Date(x)));
