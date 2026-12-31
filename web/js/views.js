@@ -45,7 +45,7 @@ const V = {
     const tk = Model.ticks(t); if (tk[1]) m.push(`<span>${ic('habits')}${tk[0]}/${tk[1]}</span>`);
     if (t.pomo) { const f = Model.focusLog().filter(x => x.t === t.id).length; m.push(`<span>${ic('focus')}${f}/${t.pomo}</span>`); }
     if (t.cm && t.cm.length) m.push(`<span>${ic('chat')}${t.cm.length}</span>`); if (t.files && t.files.length) m.push(`<span>${ic('clip')}${t.files.length}</span>`);
-    if (t.rem && t.rem.length && !t.done) m.push(`<span aria-label="Reminder set">${ic('bell')}</span>`);
+    if (((t.rem && t.rem.length) || t.rs) && !t.done) m.push(`<span aria-label="Reminder set">${ic('bell')}</span>`);
     if (Model.fuOn(t) && !t.done) { const s = Model.fuState(t); m.push(`<span class="${s.due ? 'over' : ''}" aria-label="Follow-up">${ic('fu')}${s.due ? 'Check in' : esc(C.fmtDate(t.fu.next))}</span>`); }
     t.tags.forEach(g => m.push(`<span class="tag" style="--c:${Model.tagColor(g)}">@${esc(g)}</span>`));
     if (t.done) m.push(`<span>${t.wont ? 'Won’t do' : 'Done'} ${esc(C.fmtDate(C.iso(new Date(t.done))))}</span>`);
@@ -101,7 +101,7 @@ const V = {
   /* ---- follow-ups ---- */
   rel: s => C.fmtDate(s).replace(/^(Today|Tomorrow|Yesterday)$/, x => x.toLowerCase()),
   ago: n => n < 1 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago',
-  fuWhen: (t, s) => s.ended ? 'The time range has ended' : s.late > 0 ? 'Check-in was due ' + V.rel(t.fu.next) : s.late === 0 ? 'Check in today' : 'Next check-in ' + V.rel(t.fu.next),
+  fuWhen: (t, s) => s.ended ? 'The time range has ended' : (s.late > 0 ? 'Check-in was due ' + V.rel(t.fu.next) : s.late === 0 ? 'Check in today' : 'Next check-in ' + V.rel(t.fu.next)) + (t.fu.time && s.late <= 0 ? ' at ' + C.fmtTime(t.fu.time) : ''),
   fuCard({ t, s }) {
     const f = t.fu, kids = Model.kids(t.id).filter(k => !k.del).sort((a, b) => a.ord - b.ord), next = kids.find(k => !k.done), p = t.parent && Model.task(t.parent);
     return `<article class="fc ${s.need ? 'need' : ''}" data-id="${esc(t.id)}"><div class="fb" data-act="open" role="button" tabindex="0"><p class="fw">${V.fuWhen(t, s)}${s.quiet && !(s.last && s.since < 1) ? `<span>No update for ${s.since} days</span>` : ''}</p><h3>${V.inline(t.t)}</h3>`
