@@ -66,7 +66,7 @@ const Model = {
   /* the check-in after `from`; the last one falls on the end of the range, and null means the range is over */
   fuNext(f, from = C.today()) { const d = f.u === 'w' && f.wd && f.wd.length ? C.nextOcc(C.rep({ f: 'w', n: f.n, wd: f.wd }), from, Store.settings().ws) : f.u === 'm' ? C.addMonths(from, f.n) : C.add(from, f.n * (f.u === 'w' ? 7 : 1)); return f.until && d > f.until ? (from < f.until ? f.until : null) : d; },
   /* the first check-in can still be today when today is on the schedule and its time hasn't passed */
-  fuFirst(f) { const td = C.today(); return f.time && f.n === 1 && (f.wd.length ? f.wd.includes(C.dow(td)) : f.u === 'd') && C.D(td).setHours(0, C.mins(f.time), 0, 0) > Date.now() ? td : Model.fuNext(f); },
+  fuFirst(f) { const td = C.today(); return (f.time || f.wd.length) && f.n === 1 && (f.wd.length ? f.wd.includes(C.dow(td)) : f.u === 'd') && C.D(td).setHours(0, C.mins(f.time || Store.settings().allday), 0, 0) > Date.now() ? td : Model.fuNext(f); },
   /* when to alert after a and up to b (ms); one with chosen days or a time keeps alerting on schedule until there is a check-in */
   fuSlots(t, a, b, allday) {
     const f = t.fu, out = [], end = C.iso(new Date(b)), again = f.time || (f.wd && f.wd.length);

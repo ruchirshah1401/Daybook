@@ -126,7 +126,7 @@ const V = {
     const f = t.fu; if (!f) return ''; const on = Model.fuOn(t) && !t.done, s = on && Model.fuState(t), H = [...f.log].reverse(), day = x => C.fmtDate(C.iso(new Date(x)));
     const li = x => `<li><b>${day(x.at)}</b> ${x.k === 'close' ? 'Closed' + (x.t ? ': ' : '') : ''}${x.t ? esc(x.t) : x.k === 'close' ? '' : 'Checked in'}</li>`;
     return `<div class="sec fup"><h3>Follow-up ${on ? '<button class="btn g" data-act="fuedit">Edit</button>' : ''}</h3>`
-      + (on ? `<p class="${s.due ? 'over' : ''}">${V.fuWhen(t, s)} <span class="mute sm">(${Model.fuText(f).toLowerCase()}${f.until ? ' until ' + V.rel(f.until) : ''})</span></p>` : `<p class="mute">${f.closed ? 'Closed ' + V.rel(C.iso(new Date(f.closed))) : 'Follow-up stopped'}</p>`)
+      + (on ? `<p class="${s.due ? 'over' : ''}">${V.fuWhen(t, s)} <span class="mute sm">(${Model.fuText(f).replace('Every', 'every')}${f.until ? ' until ' + V.rel(f.until) : ''})</span></p>` : `<p class="mute">${f.closed ? 'Closed ' + V.rel(C.iso(new Date(f.closed))) : 'Follow-up stopped'}</p>`)
       + (f.who ? `<p>Waiting on ${esc(f.who)}</p>` : '') + (f.goal ? `<p>Closed when: ${esc(f.goal)}</p>` : '')
       + (on ? '<div class="ln2"><button class="btn" data-act="checkin">Check in</button><button class="btn q" data-act="fuclose">Close it</button></div>' : '')
       + (H.length ? `<ul class="fh">${H.slice(0, 4).map(li).join('')}</ul>${H.length > 4 ? `<details><summary class="mute sm">${H.length - 4} earlier</summary><ul class="fh">${H.slice(4).map(li).join('')}</ul></details>` : ''}` : '') + '</div>';

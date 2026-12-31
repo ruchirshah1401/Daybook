@@ -37,5 +37,6 @@ console.log('backup tests passed');
   put('f', { fu }); assert.deepEqual(run(), ['2026-12-28 9', '2026-12-29 9', '2026-12-30 9']); assert.deepEqual(run(C.D('2026-12-29').setHours(8)), ['2026-12-29 9', '2026-12-30 9']);
   assert.equal(Model.fuNext(fu, '2026-12-28'), '2026-12-29'); assert.equal(Model.fuNext({ ...fu, until: null }, '2027-01-01'), '2027-01-04'); assert.equal(Model.fuText(fu), 'Every weekday at 9 am'); assert.equal(Model.fuText({ n: 2, u: 'w' }), 'Every 2 weeks');
   put('f', { fu: { n: 1, u: 'd', at: now, log: [], next: '2026-12-27' } }); assert.deepEqual(run(), ['2026-12-27 9']); T.clear();
+  assert.equal(Model.fuText({ n: 1, u: 'w', wd: [2, 4] }), 'Every Tue, Thu'); put('f', { fu: { ...fu, wd: [2, 4], time: null, next: '2026-12-29', until: null } }); assert.deepEqual(run().slice(0, 3), ['2026-12-29 9', '2026-12-31 9', '2027-01-05 9']); T.clear();
   console.log('schedule tests passed');
 }
