@@ -165,3 +165,6 @@ form.ci fieldset{border:0;padding:0;margin:0;display:grid}form.ci legend{font-si
 .dlr{display:flex;align-items:center;gap:12px}.dlr>.btn{flex:none}.top0{align-items:flex-start}.top0 summary{padding:9px 0}.det .sec.dl{gap:5px;padding:10px 0 2px;margin-bottom:12px;border-bottom:1px solid var(--line)}.dl details .fh{margin:8px 0}.dl summary{cursor:pointer;min-height:28px}
 .dlf fieldset{gap:8px}.dt{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px}form.dlf .chips{margin-top:0}form.dlf .ask{margin-top:0}form.dlf .end [data-x]{margin-right:0}.ask.bad{background:color-mix(in srgb,var(--p1) 11%,var(--bg));color:var(--p1)}
 .opts{display:grid;gap:8px}.opt{display:flex;gap:12px;align-items:center;padding:11px 14px;min-height:56px;border-radius:12px;background:var(--soft);line-height:1.35}.opt:hover{background:color-mix(in srgb,var(--acc) 12%,var(--bg))}.opt svg{color:var(--acc)}
+
+/* day and time choices in reminder and follow-up schedules */
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.days .chip{justify-content:center;padding:0;min-height:42px}

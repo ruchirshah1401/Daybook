@@ -71,6 +71,12 @@
     if (r.f === 'y') return addMonths(date, 12 * n, r.md || 0);
     return add(date, 1);
   }
+  /* every moment after a and up to b (ms) that falls on a schedule's days and times; s = {wd: [0-6] or [] for every day, times: ['HH:MM'], from, until} */
+  function slots(s, a, b) {
+    const out = [], last = s.until && s.until < iso(new Date(b)) ? s.until : iso(new Date(b)); let d = iso(new Date(a)); if (s.from && s.from > d) d = s.from;
+    for (; d <= last; d = add(d, 1)) if (!s.wd.length || s.wd.includes(dow(d))) for (const t of s.times) { const x = D(d).setHours(0, mins(t), 0, 0); if (x > a && x <= b) out.push(x); }
+    return out.sort((x, y) => x - y);
+  }
   /* Where a repeating task goes once its current date is finished; null when the series is over. */
   function advance(t, now = new Date(), ws = 1) {
     const r = t.rep; if (!r) return null;
@@ -424,6 +430,6 @@
     return null;
   }
 
-  root.Core = { pad, iso, D, today, add, diff, dow, dim, addMonths, weekStart, mins, hm, uid, DAYS, DAYL, MON, fmtTime, fmtDate, fmtDur, fmtLeft, rep, firstOcc, nextOcc, advance, occurrences, repText, findDate, toDate, parse, compile, toRRule, fromRRule, toICS, fromICS, csvRows, toCSV, importCSV };
+  root.Core = { pad, iso, D, today, add, diff, dow, dim, addMonths, weekStart, mins, hm, uid, DAYS, DAYL, MON, fmtTime, fmtDate, fmtDur, fmtLeft, rep, firstOcc, slots, nextOcc, advance, occurrences, repText, findDate, toDate, parse, compile, toRRule, fromRRule, toICS, fromICS, csvRows, toCSV, importCSV };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);
