@@ -38,7 +38,7 @@ const Model = {
   },
 
   make(o) {
-    return { t: '', desc: '', list: 'inbox', sec: null, parent: null, pri: 4, tags: [], due: null, time: null, dur: null, end: null, deadline: null, rep: null, rem: [], done: 0, wont: false, del: 0, pin: false, kind: 'task', check: [], cm: [], files: [], pomo: 0, fu: null, ord: Model.nextOrd(), made: Date.now(), ...o };
+    return { t: '', desc: '', list: 'inbox', sec: null, parent: null, pri: 4, tags: [], due: null, time: null, dur: null, end: null, deadline: null, rep: null, rem: [], rs: null, done: 0, wont: false, del: 0, pin: false, kind: 'task', check: [], cm: [], files: [], pomo: 0, fu: null, ord: Model.nextOrd(), made: Date.now(), ...o };
   },
   /* turns a parsed quick-add line into operations; creates the list when its name is new */
   fromParse(p, base = {}, extra = {}) {
@@ -51,12 +51,29 @@ const Model = {
     ops.push({ c: 'tasks', id, set: Model.make(o) }); return { ops, id };
   },
 
-  /* ---- follow-ups: task.fu = {n, u: d|w|m, next, until, who, goal, at, log: [{at, k: note|close, t, next}], closed, off} ---- */
+  /* ---- reminder schedule: task.rs = {wd, times, from, until} (see C.slots), separate from task.rem, which counts back from the due date ---- */
+  rsText(r) {
+    const at = ' at ' + r.times.map(C.fmtTime).join(', '); if (r.from && r.from === r.until) return C.fmtDate(r.from) + at;
+    return C.repText(C.rep(r.wd.length ? { f: 'w', wd: r.wd } : {})) + at + (r.from && r.from > C.today() ? ' from ' + C.fmtDate(r.from) : '') + (r.until ? (r.until < C.today() ? ', ended ' : ' until ') + C.fmtDate(r.until) : '');
+  },
+  /* a repeating task stays quiet between being ticked and its next date, and a moment task.rem already covers isn't repeated */
+  rsSlots(t, a, b) { const r = t.rs; if (!r || !Model.open(t) || t.kind === 'note') return [];
+    const due = t.due && C.D(t.due).setHours(0, C.mins(t.time || Store.settings().allday), 0, 0); return C.slots(t.rep && t.due && t.due > (r.from || '') ? { ...r, from: t.due } : r, a, b).filter(x => !due || !t.rem.some(m => due - m * 6e4 === x)); },
+
+  /* ---- follow-ups: task.fu = {n, u: d|w|m, wd: days of the week when u is w, time, next, until, who, goal, at, log: [{at, k: note|close, t, next}], closed, off} ---- */
   fuOn: t => !!t.fu && !t.fu.closed && !t.fu.off,
-  fuText: f => 'Every ' + (f.n > 1 ? f.n + ' ' : '') + { d: 'day', w: 'week', m: 'month' }[f.u] + (f.n > 1 ? 's' : ''),
+  fuText: f => C.repText(C.rep({ f: f.u, n: f.n, wd: f.wd || [] })) + (f.time ? ' at ' + C.fmtTime(f.time) : ''),
   /* the check-in after `from`; the last one falls on the end of the range, and null means the range is over */
-  fuNext(f, from = C.today()) { const d = f.u === 'm' ? C.addMonths(from, f.n) : C.add(from, f.n * (f.u === 'w' ? 7 : 1)); return f.until && d > f.until ? (from < f.until ? f.until : null) : d; },
-  fuNew(o, old) { const f = { n: o.n || 1, u: o.u || 'w', until: o.until || null, who: o.who || '', goal: o.goal || '', at: (old && !old.closed && !old.off && old.at) || Date.now(), log: (old && old.log) || [], closed: 0, off: false }; f.next = o.next || Model.fuNext(f) || f.until; return f; },
+  fuNext(f, from = C.today()) { const d = f.u === 'w' && f.wd && f.wd.length ? C.nextOcc(C.rep({ f: 'w', n: f.n, wd: f.wd }), from, Store.settings().ws) : f.u === 'm' ? C.addMonths(from, f.n) : C.add(from, f.n * (f.u === 'w' ? 7 : 1)); return f.until && d > f.until ? (from < f.until ? f.until : null) : d; },
+  /* the first check-in can still be today when today is on the schedule and its time hasn't passed */
+  fuFirst(f) { const td = C.today(); return (f.time || f.wd.length) && f.n === 1 && (f.wd.length ? f.wd.includes(C.dow(td)) : f.u === 'd') && C.D(td).setHours(0, C.mins(f.time || Store.settings().allday), 0, 0) > Date.now() ? td : Model.fuNext(f); },
+  /* when to alert after a and up to b (ms); one with chosen days or a time keeps alerting on schedule until there is a check-in */
+  fuSlots(t, a, b, allday) {
+    const f = t.fu, out = [], end = C.iso(new Date(b)), again = f.time || (f.wd && f.wd.length);
+    for (let d = f.next, i = 0; d && d <= end && i < 5000; d = again ? Model.fuNext(f, d) : null, i++) { const x = C.D(d).setHours(0, C.mins(f.time || allday), 0, 0); if (x > a && x <= b) out.push(x); }
+    return out;
+  },
+  fuNew(o, old) { const f = { n: o.n || 1, u: o.u || 'w', wd: o.wd || [], time: o.time || null, until: o.until || null, who: o.who || '', goal: o.goal || '', at: (old && !old.closed && !old.off && old.at) || Date.now(), log: (old && old.log) || [], closed: 0, off: false }; f.next = o.next || Model.fuFirst(f) || f.until; return f; },
   fuClose: (t, note = '') => Model.fuOn(t) ? { fu: { ...t.fu, closed: Date.now(), next: null, log: [...t.fu.log, { at: Date.now(), k: 'close', t: note }] } } : {},
   fuReopen: t => t.fu && t.fu.closed ? { fu: { ...t.fu, closed: 0, until: null, at: Date.now(), next: Model.fuNext({ ...t.fu, until: null }) } } : {},
   fuState(t) {

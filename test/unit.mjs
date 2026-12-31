@@ -22,3 +22,21 @@ assert.equal(await daily(place, '2026-12-26', F), false); assert.equal(mem.get('
 assert.deepEqual(changes(txt, F, false).map(o => o.id), ['a', 'b', 'l']); assert.deepEqual(changes(txt, F, true).map(o => o.id), ['a', 'b', 'c', 'l', 'settings']);
 F.S.tasks.clear(); assert.equal(await daily(place, '2026-12-27', F), false); assert.equal(mem.size, 1);
 console.log('backup tests passed');
+
+/* custom schedules: 2026-12-25 is a Friday */
+{
+  let rev = 1e6; Object.defineProperty(Store, 'rev', { get: () => rev });
+  const T = Store.S.tasks, put = (id, t) => { T.set(id, { ...base, t: id, ...t }); rev++; }, day = x => C.iso(new Date(x)) + ' ' + new Date(x).getHours(), run = (from = now) => plan({ Model, C, allday: '09:00', now: from }).map(x => day(x.at)); T.clear();
+  const week = { wd: [1, 2, 3, 4, 5], times: ['09:00'], from: null, until: null };
+  put('r', { rs: week }); let r = run(); assert.deepEqual(r.slice(0, 5), ['2026-12-28 9', '2026-12-29 9', '2026-12-30 9', '2026-12-31 9', '2027-01-01 9']); assert.equal(r.length, 20); assert.equal(Model.rsText(week), 'Every weekday at 9 am');
+  put('r', { rs: { ...week, times: ['09:00', '17:30'], until: '2026-12-28' } }); assert.deepEqual(run(), ['2026-12-25 17', '2026-12-28 9', '2026-12-28 17']);
+  put('r', { rs: { wd: [], times: ['20:00'], from: '2026-12-27', until: '2026-12-27' } }); assert.deepEqual(run(), ['2026-12-27 20']);
+  put('r', { rs: week, due: '2026-12-30', rem: [0] }); assert.equal(run().filter(x => x === '2026-12-30 9').length, 1); put('r', { rs: week, due: '2026-12-30', rep: C.rep({}) }); assert.equal(run()[0], '2026-12-30 9');
+  put('r', { rs: week, done: now }); assert.deepEqual(run(), []); T.clear();
+  const fu = { n: 1, u: 'w', wd: [1, 2, 3, 4, 5], time: '09:00', at: now, log: [], next: '2026-12-28', until: '2026-12-30' };
+  put('f', { fu }); assert.deepEqual(run(), ['2026-12-28 9', '2026-12-29 9', '2026-12-30 9']); assert.deepEqual(run(C.D('2026-12-29').setHours(8)), ['2026-12-29 9', '2026-12-30 9']);
+  assert.equal(Model.fuNext(fu, '2026-12-28'), '2026-12-29'); assert.equal(Model.fuNext({ ...fu, until: null }, '2027-01-01'), '2027-01-04'); assert.equal(Model.fuText(fu), 'Every weekday at 9 am'); assert.equal(Model.fuText({ n: 2, u: 'w' }), 'Every 2 weeks');
+  put('f', { fu: { n: 1, u: 'd', at: now, log: [], next: '2026-12-27' } }); assert.deepEqual(run(), ['2026-12-27 9']); T.clear();
+  assert.equal(Model.fuText({ n: 1, u: 'w', wd: [2, 4] }), 'Every Tue, Thu'); put('f', { fu: { ...fu, wd: [2, 4], time: null, next: '2026-12-29', until: null } }); assert.deepEqual(run().slice(0, 3), ['2026-12-29 9', '2026-12-31 9', '2027-01-05 9']); T.clear();
+  console.log('schedule tests passed');
+}

@@ -45,7 +45,7 @@ const V = {
     const tk = Model.ticks(t); if (tk[1]) m.push(`<span>${ic('habits')}${tk[0]}/${tk[1]}</span>`);
     if (t.pomo) { const f = Model.focusLog().filter(x => x.t === t.id).length; m.push(`<span>${ic('focus')}${f}/${t.pomo}</span>`); }
     if (t.cm && t.cm.length) m.push(`<span>${ic('chat')}${t.cm.length}</span>`); if (t.files && t.files.length) m.push(`<span>${ic('clip')}${t.files.length}</span>`);
-    if (t.rem && t.rem.length && !t.done) m.push(`<span aria-label="Reminder set">${ic('bell')}</span>`);
+    if (((t.rem && t.rem.length) || t.rs) && !t.done) m.push(`<span aria-label="Reminder set">${ic('bell')}</span>`);
     if (Model.fuOn(t) && !t.done) { const s = Model.fuState(t); m.push(`<span class="${s.due ? 'over' : ''}" aria-label="Follow-up">${ic('fu')}${s.due ? 'Check in' : esc(C.fmtDate(t.fu.next))}</span>`); }
     t.tags.forEach(g => m.push(`<span class="tag" style="--c:${Model.tagColor(g)}">@${esc(g)}</span>`));
     if (t.done) m.push(`<span>${t.wont ? 'Won’t do' : 'Done'} ${esc(C.fmtDate(C.iso(new Date(t.done))))}</span>`);
@@ -101,7 +101,7 @@ const V = {
   /* ---- follow-ups ---- */
   rel: s => C.fmtDate(s).replace(/^(Today|Tomorrow|Yesterday)$/, x => x.toLowerCase()),
   ago: n => n < 1 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago',
-  fuWhen: (t, s) => s.ended ? 'The time range has ended' : s.late > 0 ? 'Check-in was due ' + V.rel(t.fu.next) : s.late === 0 ? 'Check in today' : 'Next check-in ' + V.rel(t.fu.next),
+  fuWhen: (t, s) => s.ended ? 'The time range has ended' : (s.late > 0 ? 'Check-in was due ' + V.rel(t.fu.next) : s.late === 0 ? 'Check in today' : 'Next check-in ' + V.rel(t.fu.next)) + (t.fu.time && s.late <= 0 ? ' at ' + C.fmtTime(t.fu.time) : ''),
   fuCard({ t, s }) {
     const f = t.fu, kids = Model.kids(t.id).filter(k => !k.del).sort((a, b) => a.ord - b.ord), next = kids.find(k => !k.done), p = t.parent && Model.task(t.parent);
     return `<article class="fc ${s.need ? 'need' : ''}" data-id="${esc(t.id)}"><div class="fb" data-act="open" role="button" tabindex="0"><p class="fw">${V.fuWhen(t, s)}${s.quiet && !(s.last && s.since < 1) ? `<span>No update for ${s.since} days</span>` : ''}</p><h3>${V.inline(t.t)}</h3>`
@@ -126,7 +126,7 @@ const V = {
     const f = t.fu; if (!f) return ''; const on = Model.fuOn(t) && !t.done, s = on && Model.fuState(t), H = [...f.log].reverse(), day = x => C.fmtDate(C.iso(new Date(x)));
     const li = x => `<li><b>${day(x.at)}</b> ${x.k === 'close' ? 'Closed' + (x.t ? ': ' : '') : ''}${x.t ? esc(x.t) : x.k === 'close' ? '' : 'Checked in'}</li>`;
     return `<div class="sec fup"><h3>Follow-up ${on ? '<button class="btn g" data-act="fuedit">Edit</button>' : ''}</h3>`
-      + (on ? `<p class="${s.due ? 'over' : ''}">${V.fuWhen(t, s)} <span class="mute sm">(${Model.fuText(f).toLowerCase()}${f.until ? ' until ' + V.rel(f.until) : ''})</span></p>` : `<p class="mute">${f.closed ? 'Closed ' + V.rel(C.iso(new Date(f.closed))) : 'Follow-up stopped'}</p>`)
+      + (on ? `<p class="${s.due ? 'over' : ''}">${V.fuWhen(t, s)} <span class="mute sm">(${Model.fuText(f).replace('Every', 'every')}${f.until ? ' until ' + V.rel(f.until) : ''})</span></p>` : `<p class="mute">${f.closed ? 'Closed ' + V.rel(C.iso(new Date(f.closed))) : 'Follow-up stopped'}</p>`)
       + (f.who ? `<p>Waiting on ${esc(f.who)}</p>` : '') + (f.goal ? `<p>Closed when: ${esc(f.goal)}</p>` : '')
       + (on ? '<div class="ln2"><button class="btn" data-act="checkin">Check in</button><button class="btn q" data-act="fuclose">Close it</button></div>' : '')
       + (H.length ? `<ul class="fh">${H.slice(0, 4).map(li).join('')}</ul>${H.length > 4 ? `<details><summary class="mute sm">${H.length - 4} earlier</summary><ul class="fh">${H.slice(4).map(li).join('')}</ul></details>` : ''}` : '') + '</div>';
