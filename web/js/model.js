@@ -92,18 +92,16 @@ const Model = {
     return { at, left, last, plan, fit, missed, need: !!need, late: !!late, tight: !missed && !t.began && !!t.dur && left < t.dur * 6e4, used: missed ? 1 : Math.max(0, Math.min(1, (now - from) / Math.max(1, at - from))), moved: (t.dlog || []).length, key: missed ? 0 : need ? 1 : t.began ? 2 : 3 };
   },
   deadlines() { const arch = Model.archived(); return Model.tasks().filter(t => Model.open(t) && t.kind !== 'note' && t.deadline && !arch.has(t.list)).map(t => ({ t, s: Model.dlState(t) })).sort((a, b) => a.s.key - b.s.key || a.s.at - b.s.at); },
-  /* the alerts a deadline brings: they get closer together, and end when the task is done, dropped or given a new deadline */
+  /* the alerts a deadline brings: one when it is time to start, one when it is missed */
   dlAlerts(t) {
-    if (!t.deadline || !Model.open(t) || t.dlmute) return []; const s = Model.dlState(t), H = 36e5, out = [], from = t.dlat || t.made || 0, day = (n, time) => C.D(C.add(t.deadline, n)).setHours(0, C.mins(time), 0, 0), all = Store.settings().allday;
+    if (!t.deadline || !Model.open(t) || t.dlmute) return []; const s = Model.dlState(t), out = [], from = t.dlat || t.made || 0, day = (n, time) => C.D(C.add(t.deadline, n)).setHours(0, C.mins(time), 0, 0), all = Store.settings().allday;
     const put = (k, at, msg) => { if (at > from && !out.some(x => Math.abs(x.at - at) < 6e5)) out.push({ k, at, msg }); };
     if (t.dlt) put('now', s.at, 'Time’s up. Finish it, move it or drop it');
     if (!t.began) {
       if (s.plan && s.plan < s.at && !(t.rem || []).includes(0)) put('go', s.plan, 'Time to start');
       if (s.last && !s.fit) put('last', s.last, `Start now to finish on time. It takes ${C.fmtDur(t.dur)}`);
     }
-    if (t.dlt) { put('hour', s.at - H, '1 hour left'); put('day', s.at - 24 * H, 'Due tomorrow by ' + C.fmtTime(t.dlt)); }
-    else { put('hour', day(0, '18:00'), 'Due tonight'); put('day', day(0, all), 'Due today'); put('eve', day(-1, all), 'Due tomorrow'); }
-    for (let n = 1; n < 4; n++) put('late' + n, day(n, all), 'Missed and still open. Finish it, move it or drop it');
+    if (!t.dlt) put('late', day(1, all), 'The deadline has passed. Finish it, move it or drop it');
     return out.sort((a, b) => a.at - b.at);
   },
   /* v: {deadline, dlt, dur, due, time, why}. A later deadline counts as a move. */
